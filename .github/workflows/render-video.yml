@@ -1,0 +1,80 @@
+name: Render Roblox In This Town Viral Short
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  BLENDER_VERSION: "4.2.3"
+
+jobs:
+  render-short:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Blender deps, xvfb, ffmpeg & fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            xz-utils curl xvfb ffmpeg fonts-dejavu-core fonts-liberation \
+            libx11-6 libxxf86vm1 libxfixes3 libxi6 libxkbcommon0 \
+            libsm6 libice6 libgl1 libglu1-mesa libegl1 libgomp1
+
+      - name: Cache Blender ${{ env.BLENDER_VERSION }}
+        id: cache-blender
+        uses: actions/cache@v4
+        with:
+          path: /tmp/blender
+          key: blender-${{ env.BLENDER_VERSION }}-linux-x64
+
+      - name: Download Blender
+        if: steps.cache-blender.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /tmp/blender
+          curl -fsSL "https://download.blender.org/release/Blender4.2/blender-${BLENDER_VERSION}-linux-x64.tar.xz" \
+            | tar -xJ --strip-components=1 -C /tmp/blender
+
+      - name: Install Python deps (Pillow + edge-tts)
+        run: pip3 install --quiet --break-system-packages pillow edge-tts
+
+      - name: Generate Town Law sign, stud textures, neural voice & captions
+        run: |
+          python3 generate_assets.py
+          ls -lh build/
+
+      - name: Render 3D Roblox Town Short with Blender 4.2.3 (xvfb)
+        run: |
+          xvfb-run -a /tmp/blender/blender -b --factory-startup --python-exit-code 1 -P render_scene.py
+          ls -lh build/frames | head -n 10
+          echo "Total frames: $(ls build/frames/*.png | wc -l)"
+
+      - name: Assemble Full HD 1080x1920 MP4 with captions & audio
+        run: |
+          ffmpeg -y -v warning \
+            -framerate 24 -i build/frames/frame_%04d.png \
+            -i build/voice.mp3 \
+            -f lavfi -i "aevalsrc=0.05*sin(2*PI*261.63*t)+0.04*sin(2*PI*329.63*t)+0.04*sin(2*PI*392.0*t):s=44100:d=35" \
+            -filter_complex "\
+              [0:v]scale=1080:1920:flags=lanczos,ass=build/captions.ass[v];\
+              [1:a]volume=1.35[vo];\
+              [2:a]lowpass=f=650,volume=0.28[bg];\
+              [vo][bg]amix=inputs=2:duration=first[a]" \
+            -map "[v]" -map "[a]" \
+            -c:v libx264 -preset medium -crf 19 -pix_fmt yuv420p \
+            -c:a aac -b:a 192k -shortest -movflags +faststart \
+            build/Roblox_In_This_Town_1080x1920.mp4
+          ls -lh build/Roblox_In_This_Town_1080x1920.mp4
+          ffprobe -v error -show_entries format=duration,size -show_entries stream=codec_name,width,height,r_frame_rate -of default=noprint_wrappers=1 build/Roblox_In_This_Town_1080x1920.mp4
+
+      - name: Upload Roblox In This Town MP4
+        uses: actions/upload-artifact@v4
+        with:
+          name: Roblox-In-This-Town-1080x1920-MP4
+          path: build/Roblox_In_This_Town_1080x1920.mp4
+          retention-days: 30
