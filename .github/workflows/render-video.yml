@@ -57,13 +57,13 @@ jobs:
       - name: Assemble Full HD 1080x1920 MP4 with captions & audio
         run: |
           ffmpeg -y -v warning \
-            -framerate 24 -i build/frames/frame_%04d.png \
+            -framerate 18 -i build/frames/frame_%04d.png \
             -i build/voice.mp3 \
             -f lavfi -i "aevalsrc=0.05*sin(2*PI*261.63*t)+0.04*sin(2*PI*329.63*t)+0.04*sin(2*PI*392.0*t):s=44100:d=35" \
             -filter_complex "\
-              [0:v]scale=1080:1920:flags=lanczos,ass=build/captions.ass[v];\
+              [0:v]fps=24,scale=1080:1920:flags=lanczos,ass=build/captions.ass[v];\
               [1:a]volume=1.35[vo];\
-              [2:a]lowpass=f=650,volume=0.28[bg];\
+              [2:a]lowpass=f=650,volume=0.26[bg];\
               [vo][bg]amix=inputs=2:duration=first[a]" \
             -map "[v]" -map "[a]" \
             -c:v libx264 -preset medium -crf 19 -pix_fmt yuv420p \

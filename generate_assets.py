@@ -114,18 +114,39 @@ def make_sky_texture():
     print("Wrote roblox_sky.png")
 
 async def make_tts_and_captions():
-    import edge_tts
+    import edge_tts, subprocess
     voice_path = os.path.join(OUT, "voice.mp3")
-    comm = edge_tts.Communicate(SCRIPT_TEXT, voice="en-US-AndrewNeural", rate="+6%")
+    comm = edge_tts.Communicate(SCRIPT_TEXT, voice="en-US-AndrewNeural", rate="+6%", boundary="WordBoundary")
     words = []
-    with open(voice_path, "wb") as f:
-        async for chunk in comm.stream():
-            if chunk["type"] == "audio":
-                f.write(chunk["data"])
-            elif chunk["type"] == "WordBoundary":
-                start = chunk["offset"] / 10_000_000.0
-                dur = chunk["duration"] / 10_000_000.0
-                words.append((start, start + max(dur, 0.14), chunk["text"].upper()))
+    try:
+        with open(voice_path, "wb") as f:
+            async for chunk in comm.stream():
+                if chunk["type"] == "audio":
+                    f.write(chunk["data"])
+                elif chunk["type"] == "WordBoundary":
+                    start = chunk["offset"] / 10_000_000.0
+                    dur = chunk["duration"] / 10_000_000.0
+                    words.append((start, start + max(dur, 0.14), chunk["text"].upper()))
+    except TypeError:
+        comm = edge_tts.Communicate(SCRIPT_TEXT, voice="en-US-AndrewNeural", rate="+6%")
+        with open(voice_path, "wb") as f:
+            async for chunk in comm.stream():
+                if chunk["type"] == "audio":
+                    f.write(chunk["data"])
+
+    # Probe exact voice duration
+    res = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", voice_path],
+        capture_output=True, text=True
+    )
+    dur = float(res.stdout.strip()) if res.stdout.strip() else 22.0
+
+    # Fallback evenly timed viral word captions if WordBoundary wasn't emitted
+    if not words:
+        toks = SCRIPT_TEXT.upper().split()
+        step = max(dur - 0.3, 1.0) / max(len(toks), 1)
+        for idx, w in enumerate(toks):
+            words.append((idx * step, (idx + 1) * step, w))
 
     # Group into punchy 2-3 word yellow viral captions matching vid_1.png!
     ass_path = os.path.join(OUT, "captions.ass")
@@ -163,10 +184,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         for st, en, txt in groups:
             f.write(f"Dialogue: 0,{fmt_t(st)},{fmt_t(en)},Viral,,0,0,0,,{txt}\n")
 
-    dur = words[-1][1] + 0.6 if words else 22.0
+    dur_final = max(dur, words[-1][1] + 0.4) if words else dur
     with open(os.path.join(OUT, "meta.json"), "w") as f:
-        json.dump({"duration": dur, "word_count": len(words)}, f)
-    print(f"Wrote voice.mp3 & captions.ass ({len(words)} words, {dur:.2f}s)")
+        json.dump({"duration": dur_final, "word_count": len(words)}, f)
+    print(f"Wrote voice.mp3 & captions.ass ({len(words)} words, {dur_final:.2f}s)")
 
 if __name__ == "__main__":
     make_town_law_sign()

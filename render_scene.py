@@ -12,7 +12,7 @@ os.makedirs(FRAMES_DIR, exist_ok=True)
 with open(os.path.join(BUILD, "meta.json")) as f:
     meta = json.load(f)
 DURATION = min(max(float(meta["duration"]), 18.0), 32.0)
-FPS = 24
+FPS = 18
 TOTAL_FRAMES = int(DURATION * FPS)
 
 # Reset scene
@@ -36,11 +36,11 @@ sh.light = 'STUDIO'
 sh.studio_light = 'Default'
 sh.color_type = 'TEXTURE'
 sh.show_shadows = True
-sh.shadow_intensity = 0.42
+sh.shadow_intensity = 0.24
 sh.show_cavity = True
 sh.cavity_type = 'WORLD'
 sh.cavity_ridge_factor = 0.65
-sh.cavity_valley_factor = 0.75
+sh.cavity_valley_factor = 0.60
 sh.show_object_outline = True
 sh.object_outline_color = (0.06, 0.06, 0.08)
 sh.background_type = 'WORLD'
@@ -48,7 +48,7 @@ sh.background_type = 'WORLD'
 # Bright classic Roblox daylight sky matching ref1.jpg & vid_1.png
 world = bpy.data.worlds.new("RobloxSky")
 scene.world = world
-world.color = (0.28, 0.58, 0.96)
+world.color = (0.36, 0.68, 0.99)
 
 def make_tex_mat(name, img_path, tile=1.0):
     mat = bpy.data.materials.new(name)
@@ -104,7 +104,9 @@ def import_fitted_glb(rel_path, target_pos, target_height, rot_z_deg=0.0, rot_x_
 
     if abs(rot_x_deg) > 0.01:
         parent.rotation_euler.x = math.radians(rot_x_deg)
-        bpy.context.view_layer.update()
+    if abs(rot_z_deg) > 0.01:
+        parent.rotation_euler.z = math.radians(rot_z_deg)
+    bpy.context.view_layer.update()
 
     mn, mx = world_bbox(new_objs)
     h = max(mx.z - mn.z, 0.001)
@@ -120,7 +122,6 @@ def import_fitted_glb(rel_path, target_pos, target_height, rot_z_deg=0.0, rot_x_
         target_pos[1] - cy,
         target_pos[2] - mn.z,
     )
-    parent.rotation_euler.z = math.radians(rot_z_deg)
     bpy.context.view_layer.update()
     return parent
 
